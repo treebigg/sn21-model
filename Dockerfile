@@ -12,3 +12,5 @@ ENV OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 MALLOC_ARENA_MAX=
 COPY features.py solver.py predict.py /app/
 COPY artifacts /app/artifacts
 ENTRYPOINT ["python3", "-u", "/app/predict.py"]
+
+LABEL org.opencontainers.image.source="https://github.com/treebigg/sn21-model"
