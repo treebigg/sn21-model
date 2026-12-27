@@ -1,0 +1,47 @@
+name: Build and Push SN21 Model Image
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build-test-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build linux/amd64 image
+        run: |
+          docker build --platform linux/amd64 -t ghcr.io/treebigg/sn21-model:v1 .
+
+      - name: Verify SN21 contract (ulimit -v 3145728 + --network=none + --read-only + 3x determinism)
+        run: |
+          for i in 1 2 3; do
+            docker run --rm -i --network=none --memory=3g --read-only \
+              --entrypoint sh ghcr.io/treebigg/sn21-model:v1 \
+              -c 'ulimit -v 3145728 && exec python3 -u /app/predict.py' \
+              < test_smoke.jsonl > run${i}.jsonl
+          done
+          cmp run1.jsonl run2.jsonl && cmp run2.jsonl run3.jsonl && echo "DETERMINISTIC_3X_OK"
+          head -n 2 run1.jsonl
+          wc -l run1.jsonl
+
+      - name: Push to private GHCR and print RepoDigest
+        run: |
+          docker push ghcr.io/treebigg/sn21-model:v1
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' ghcr.io/treebigg/sn21-model:v1)
+          echo "SN21_REPO_DIGEST=${DIGEST}"
+          echo "${DIGEST}" >> "$GITHUB_STEP_SUMMARY"
